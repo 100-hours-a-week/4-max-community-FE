@@ -18,10 +18,10 @@
 
     font-size: 12px;
     line-height: 17px;
-    margin-left: 60px;
+    margin-left: auto;
     color: rgba(171, 174, 186, 1);
     letter-spacing: -0.02em;
-    padding: 0 20px;
+    padding: 0 20px 0 0;
 }
 
 .boardItem .title {
@@ -54,6 +54,11 @@
     letter-spacing: -0.02em;
 
     color: black;
+}
+
+.boardItem .info h3 {
+    flex-shrink: 0;
+    white-space: nowrap;
 }
 
 .boardItem .writerInfo {
