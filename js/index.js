@@ -4,6 +4,7 @@ import Header from '../component/header/header.js';
 import { requestJson } from '../utils/request.js';
 import { authCheck, getServerUrl, prependChild, resolveImageUrl } from '../utils/function.js';
 import { getPosts } from '../requests/indexRequest.js';
+import { validateSearchKeyword } from '../utils/search.js';
 
 const DEFAULT_PROFILE_IMAGE = '../public/image/profile/default.jpg';
 const HTTP_NOT_AUTHORIZED = 401;
@@ -16,15 +17,18 @@ let currentView;
 let activeRequest = null;
 let lastScrollY = 0;
 
-const createBoardView = keyword => ({
-    keyword,
-    posts: [],
-    cursor: null,
-    isEnd: false,
-    loaded: false,
-    errorMessage: '',
-    scrollY: 0,
-});
+const createBoardView = keyword => {
+    const errorMessage = validateSearchKeyword(keyword);
+    return {
+        keyword,
+        posts: [],
+        cursor: null,
+        isEnd: Boolean(errorMessage),
+        loaded: Boolean(errorMessage),
+        errorMessage,
+        scrollY: 0,
+    };
+};
 
 const appendBoardItems = posts => {
     const boardList = document.querySelector('.boardList');
@@ -77,6 +81,11 @@ const loadBoardItems = async () => {
         const result = await getPosts(view.cursor, ITEMS_PER_LOAD, view.keyword, request.signal);
         if (request.signal.aborted) return;
         if (!result.ok) {
+            if (result.code?.startsWith('SEARCH_')) {
+                const error = new Error(result.body.message);
+                error.code = result.code;
+                throw error;
+            }
             throw new Error('Failed to load post list.');
         }
 
@@ -89,7 +98,8 @@ const loadBoardItems = async () => {
     } catch (error) {
         if (request.signal.aborted) return;
         console.error('Error fetching items:', error);
-        view.errorMessage = '게시글을 불러오지 못했습니다.';
+        view.errorMessage = error.code?.startsWith('SEARCH_')
+            ? error.message : '게시글을 불러오지 못했습니다.';
         view.isEnd = true;
     } finally {
         clearTimeout(loadingTimer);
@@ -142,7 +152,8 @@ const restoreBoardView = () => {
     }
 
     const keyword = new URL(window.location.href).searchParams.get('keyword')?.trim() ?? '';
-    openBoardView(keyword.length >= 2 ? keyword : '');
+    // Keep invalid URL searches visible with an explanation, instead of showing all posts.
+    openBoardView(keyword);
 };
 
 const addSearchEvent = () => {
@@ -152,8 +163,9 @@ const addSearchEvent = () => {
 
     const runSearch = () => {
         const trimmedKeyword = searchInput.value.trim();
-        if (trimmedKeyword.length > 0 && trimmedKeyword.length < 2) {
-            Dialog('검색 실패', '검색어는 2글자 이상 입력해주세요.');
+        const validationMessage = validateSearchKeyword(trimmedKeyword);
+        if (validationMessage) {
+            Dialog('검색 실패', validationMessage);
             return;
         }
         if (trimmedKeyword === currentView.keyword) {
